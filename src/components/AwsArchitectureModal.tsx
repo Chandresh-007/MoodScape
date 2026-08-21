@@ -13,15 +13,18 @@ export default function AwsArchitectureModal({ isOpen, onClose, world }: AwsArch
   const [activeTab, setActiveTab] = useState<'diagram' | 'json' | 'logs' | 'specs'>('diagram');
   const [timeUntilDawn, setTimeUntilDawn] = useState<string>('');
 
-  // Live countdown to next 07:00 IST / 01:30 UTC scheduled execution
+  // Live countdown to next 6-hour UTC boundary (00:00, 06:00, 12:00, 18:00)
   useEffect(() => {
     const updateCountdown = () => {
       const now = new Date();
-      const nextRun = new Date();
-      // 01:30 UTC
-      nextRun.setUTCHours(1, 30, 0, 0);
-      if (now.getTime() >= nextRun.getTime()) {
+      const hour = now.getUTCHours();
+      const nextSlot = (Math.floor(hour / 6) + 1) * 6;
+      const nextRun = new Date(now);
+      if (nextSlot >= 24) {
         nextRun.setUTCDate(nextRun.getUTCDate() + 1);
+        nextRun.setUTCHours(0, 0, 0, 0);
+      } else {
+        nextRun.setUTCHours(nextSlot, 0, 0, 0);
       }
       const diffMs = nextRun.getTime() - now.getTime();
       const hours = Math.floor(diffMs / (1000 * 60 * 60));
@@ -130,9 +133,9 @@ export default function AwsArchitectureModal({ isOpen, onClose, world }: AwsArch
                 <div className="p-4 rounded-2xl bg-white/[0.02] border border-emerald-500/30 space-y-2 flex flex-col items-center justify-center">
                   <Calendar className="w-6 h-6 text-emerald-400" />
                   <span className="font-semibold text-white">EventBridge</span>
-                  <span className="text-[10px] text-white/40">cron(30 1 * * ? *)</span>
+                  <span className="text-[10px] text-white/40">cron(0 */6 * * ? *)</span>
                   <span className="text-[9px] px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-300">
-                    Daily 07:00 IST
+                    Every 6 Hours
                   </span>
                 </div>
 
@@ -188,6 +191,7 @@ export default function AwsArchitectureModal({ isOpen, onClose, world }: AwsArch
                 <p className="font-light text-white/50 text-[11px] leading-relaxed">
                   ✓ Minimum AWS services utilized (EventBridge + Lambda + Bedrock Nova + S3).<br />
                   ✓ S3 public access blocked at bucket root; prefix-restricted read on <code className="text-white/70">worlds/*</code> only.<br />
+                  ✓ 4 compact generations/day (~512 tokens each) for efficient Bedrock usage.<br />
                   ✓ 0 DynamoDB, 0 API Gateway, 0 ECS, 0 RDS, 0 Cognito.
                 </p>
               </div>
@@ -215,6 +219,7 @@ export default function AwsArchitectureModal({ isOpen, onClose, world }: AwsArch
                     <p>• Runtime: <span className="text-white">Node.js 20.x</span></p>
                     <p>• Memory: <span className="text-white">256 MB</span></p>
                     <p>• Timeout: <span className="text-white">30s (Avg execution ~2.2s)</span></p>
+                    <p>• Schedule: <span className="text-white">Every 6 hours (4×/day)</span></p>
                   </div>
                 </div>
 
@@ -231,8 +236,9 @@ export default function AwsArchitectureModal({ isOpen, onClose, world }: AwsArch
                 <div className="p-4 rounded-2xl bg-white/[0.02] border border-white/[0.06] space-y-2">
                   <span className="text-emerald-400 font-semibold">Amazon EventBridge</span>
                   <div className="space-y-1 text-white/60 text-[11px]">
-                    <p>• Rule: <span className="text-white">moodscape-daily-trigger</span></p>
-                    <p>• Expression: <span className="text-white">cron(30 1 * * ? *)</span></p>
+                    <p>• Rule: <span className="text-white">moodscape-6h-trigger</span></p>
+                    <p>• Expression: <span className="text-white">cron(0 */6 * * ? *)</span></p>
+                    <p>• Frequency: <span className="text-white">Every 6 hours (4×/day)</span></p>
                     <p>• State: <span className="text-emerald-300">ENABLED</span></p>
                     <p>• Target: <span className="text-white">Lambda Function ARN</span></p>
                   </div>

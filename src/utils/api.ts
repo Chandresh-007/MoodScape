@@ -17,7 +17,9 @@ const SAMPLE_DATA: MoodscapeData = {
     energy: 65,
     generatedAt: new Date().toISOString(),
     weatherContext: "Clear, 22°C — gentle evening breeze",
-    agentReason: "Departed from recent melancholic mood and ancient library in ruins theme. Chose whimsical tone with a floating tea house to maintain creative variety."
+    agentReason: "Departed from recent melancholic mood and ancient library in ruins theme. Chose whimsical tone with a floating tea house to maintain creative variety.",
+    cycle: 2,
+    scheduleInterval: '6h'
   },
   archive: [
     {
@@ -32,7 +34,9 @@ const SAMPLE_DATA: MoodscapeData = {
       energy: 65,
       generatedAt: (() => { const d = new Date(); d.setDate(d.getDate() - 1); return d.toISOString(); })(),
       weatherContext: "Clear, +68°F 81%",
-      agentReason: "First generation — establishing the creative voice."
+      agentReason: "First generation — establishing the creative voice.",
+      cycle: 1,
+      scheduleInterval: '6h'
     },
     {
       date: (() => { const d = new Date(); d.setDate(d.getDate() - 2); return d.toISOString().split('T')[0]; })(),
@@ -46,7 +50,9 @@ const SAMPLE_DATA: MoodscapeData = {
       energy: 58,
       generatedAt: (() => { const d = new Date(); d.setDate(d.getDate() - 2); return d.toISOString(); })(),
       weatherContext: "Partly cloudy, warm",
-      agentReason: "Exploring literary spaces after two nature-focused worlds."
+      agentReason: "Exploring literary spaces after two nature-focused worlds.",
+      cycle: 3,
+      scheduleInterval: '6h'
     }
   ],
   lastUpdated: new Date().toISOString()

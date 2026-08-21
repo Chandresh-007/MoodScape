@@ -1,7 +1,8 @@
 /**
  * Moodscape Autonomous Creative Agent
  * 
- * This Lambda function is triggered daily by EventBridge Scheduler.
+ * This Lambda function is triggered every 6 hours by EventBridge Scheduler
+ * (4 times per day at 00:00, 06:00, 12:00, 18:00 UTC).
  * It generates a new imaginative "world" using Amazon Bedrock (Nova model),
  * avoids repeating recent themes via simple style memory, and stores
  * the result in S3 for the frontend to display.
@@ -16,8 +17,9 @@ import { S3Client, PutObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3
 const REGION = process.env.AWS_REGION || 'us-east-1';
 const BUCKET_NAME = process.env.S3_BUCKET_NAME;
 const MODEL_ID = process.env.BEDROCK_MODEL_ID || 'amazon.nova-lite-v1:0';
-const MAX_ARCHIVE_SIZE = 14; // Keep 2 weeks of history
+const MAX_ARCHIVE_SIZE = 56; // Keep 2 weeks of history (4 runs/day × 14 days)
 const MAX_RETRIES = 2;
+const SCHEDULE_INTERVAL_HOURS = 6;
 
 const bedrock = new BedrockRuntimeClient({ region: REGION });
 const s3 = new S3Client({ region: REGION });
@@ -26,12 +28,18 @@ const s3 = new S3Client({ region: REGION });
 
 function getToday() {
   const now = new Date();
+  const hour = now.getUTCHours();
+  const slotHour = Math.floor(hour / SCHEDULE_INTERVAL_HOURS) * SCHEDULE_INTERVAL_HOURS;
+  const cycle = Math.floor(hour / SCHEDULE_INTERVAL_HOURS) + 1; // 1-4
+  const paddedHour = String(slotHour).padStart(2, '0');
   return {
     date: now.toISOString().split('T')[0],
+    timeSlotKey: `${now.toISOString().split('T')[0]}T${paddedHour}`,
     dayName: now.toLocaleDateString('en-US', { weekday: 'long' }),
     month: now.toLocaleDateString('en-US', { month: 'long' }),
     dayOfMonth: now.getDate(),
     iso: now.toISOString(),
+    cycle,
   };
 }
 
@@ -98,52 +106,36 @@ function buildMemoryPrompt(recentWorlds) {
   const recent = recentWorlds.slice(0, 7);
   const usedThemes = recent.map(w => w.theme).filter(Boolean).join(', ');
   const usedMoods = recent.map(w => w.mood).filter(Boolean).join(', ');
-  const usedSettings = recent.map(w => w.title).filter(Boolean).join(', ');
 
   return `
-STYLE MEMORY — AVOID REPEATING:
-Recent themes used: ${usedThemes}
-Recent moods used: ${usedMoods}
-Recent titles/settings: ${usedSettings}
-
-You MUST choose a completely different setting, mood, theme, and story structure.
-Do NOT reuse any of the above settings, locations, character types, or atmospheric tones.
-Surprise yourself. Be unexpected.`;
+AVOID REPEATING — Recent themes: ${usedThemes}; Recent moods: ${usedMoods}.
+Choose a completely different setting, mood, and theme. Be unexpected.`;
 }
 
 // ─── Generation ─────────────────────────────────────────────
 
 function buildPrompt(today, weather, recentWorlds) {
   const seasonal = getSeasonalContext(today.month);
-  const weatherLine = weather ? `Current weather: ${weather}` : `Season: ${seasonal}`;
+  const weatherLine = weather ? `Weather: ${weather}` : `Season: ${seasonal}`;
   const memoryBlock = buildMemoryPrompt(recentWorlds);
 
-  return `You are Moodscape, an autonomous creative agent that generates one imaginative "world" each day. You are not a chatbot. You are an artist.
+  return `You are Moodscape, an autonomous creative agent generating imaginative "worlds" every 6 hours. This is cycle ${today.cycle}/4 today.
 
-Today is ${today.dayName}, ${today.month} ${today.dayOfMonth}.
-${weatherLine}
-
+${today.dayName}, ${today.month} ${today.dayOfMonth}. ${weatherLine}
 ${memoryBlock}
 
-Generate a single creative world. This should feel like discovering a place from a dream — vivid, specific, and emotionally resonant. Avoid generic motivational language. Be literary. Be surprising. Be specific about sensory details.
+Generate one creative world. Vivid, specific, emotionally resonant. Avoid generic language. Be literary and surprising with sensory details.
 
-Vary your approach:
-- Sometimes the world is a place (a building, a landscape, a room)
-- Sometimes it's a phenomenon (an event, a condition, a discovery)
-- Sometimes it's a person and their unusual practice
-- Sometimes it's an object with impossible properties
-- Mix intimate scale and cosmic scale
-
-Respond with ONLY a valid JSON object (no markdown, no explanation):
+Respond with ONLY valid JSON (no markdown):
 {
-  "title": "A compelling, evocative title (5-10 words)",
+  "title": "Evocative title (5-10 words)",
   "mood": "One word: Mysterious, Melancholic, Whimsical, Nostalgic, Serene, Eerie, Hopeful, Dreamy, Bittersweet, or Contemplative",
-  "atmosphere": "A short atmospheric description (3-6 words)",
-  "theme": "The core setting or concept (3-8 words)",
-  "story": "A vivid micro-story, 100-180 words. Rich in sensory details. One continuous paragraph. Literary fiction quality. No dialogue tags.",
-  "quote": "One original, poetic sentence that captures the essence. Not generic. Not motivational.",
-  "emoji": "A single emoji that captures the mood",
-  "energy": "A number 1-100 representing emotional intensity (1=very calm, 100=very intense)"
+  "atmosphere": "Short atmospheric description (3-6 words)",
+  "theme": "Core setting or concept (3-8 words)",
+  "story": "Vivid micro-story, 60-100 words. Rich in sensory details. One paragraph. Literary quality.",
+  "quote": "One original, poetic sentence capturing the essence.",
+  "emoji": "Single emoji capturing the mood",
+  "energy": "Number 1-100 for emotional intensity"
 }`;
 }
 
@@ -156,7 +148,7 @@ async function generateWorld(prompt) {
       }
     ],
     inferenceConfig: {
-      maxTokens: 1024,
+      maxTokens: 512,
       temperature: 0.85,
       topP: 0.92,
     }
@@ -198,8 +190,8 @@ function validateWorld(world) {
   world.energy = Math.max(1, Math.min(100, parseInt(world.energy) || 50));
   
   // Truncate story if too long (cost control)
-  if (world.story.length > 1500) {
-    world.story = world.story.substring(0, 1497) + '...';
+  if (world.story.length > 800) {
+    world.story = world.story.substring(0, 797) + '...';
   }
 
   return world;
@@ -212,11 +204,22 @@ async function saveWorld(world, today, recentWorlds, weather) {
     ...world,
     date: today.date,
     generatedAt: today.iso,
+    cycle: today.cycle,
+    scheduleInterval: '6h',
     weatherContext: weather || `Seasonal: ${getSeasonalContext(today.month)}`,
     agentReason: buildAgentReason(world, recentWorlds),
   };
 
-  // Save today's world
+  // Save this time-slot's world (e.g., worlds/2026-08-21T06.json)
+  await s3.send(new PutObjectCommand({
+    Bucket: BUCKET_NAME,
+    Key: `worlds/${today.timeSlotKey}.json`,
+    Body: JSON.stringify(fullWorld, null, 2),
+    ContentType: 'application/json',
+    CacheControl: 'public, max-age=300',
+  }));
+
+  // Also save as the "latest" world for easy frontend access
   await s3.send(new PutObjectCommand({
     Bucket: BUCKET_NAME,
     Key: `worlds/${today.date}.json`,
@@ -226,7 +229,7 @@ async function saveWorld(world, today, recentWorlds, weather) {
   }));
 
   // Update archive (prepend today, keep MAX_ARCHIVE_SIZE entries, avoid duplicates)
-  const filteredPrevious = recentWorlds.filter(w => w.date !== today.date || w.title !== fullWorld.title);
+  const filteredPrevious = recentWorlds.filter(w => w.date !== today.date || w.cycle !== today.cycle);
   const updatedArchive = [fullWorld, ...filteredPrevious].slice(0, MAX_ARCHIVE_SIZE);
 
   await s3.send(new PutObjectCommand({
@@ -261,14 +264,14 @@ export const handler = async (event) => {
 
   const today = getToday();
   
-  // Check if today's world already exists (idempotency)
+  // Check if this time slot's world already exists (idempotency)
   try {
     await s3.send(new GetObjectCommand({
       Bucket: BUCKET_NAME,
-      Key: `worlds/${today.date}.json`,
+      Key: `worlds/${today.timeSlotKey}.json`,
     }));
-    console.log(`World for ${today.date} already exists, skipping generation`);
-    return { statusCode: 200, body: 'Already generated today' };
+    console.log(`World for time slot ${today.timeSlotKey} already exists, skipping generation`);
+    return { statusCode: 200, body: `Already generated for slot ${today.timeSlotKey}` };
   } catch (err) {
     if (err.name !== 'NoSuchKey') {
       console.warn('Error checking existing world:', err.message);
@@ -285,6 +288,7 @@ export const handler = async (event) => {
   console.log('Context gathered', {
     weather: weather || 'unavailable',
     recentWorldsCount: recentWorlds.length,
+    cycle: today.cycle,
   });
 
   // Generate with retry
@@ -296,7 +300,7 @@ export const handler = async (event) => {
       const prompt = buildPrompt(today, weather, recentWorlds);
       const raw = await generateWorld(prompt);
       world = validateWorld(raw);
-      console.log('World generated successfully', { title: world.title, mood: world.mood, attempt });
+      console.log('World generated successfully', { title: world.title, mood: world.mood, attempt, cycle: today.cycle });
       break;
     } catch (err) {
       lastError = err;
@@ -314,7 +318,7 @@ export const handler = async (event) => {
 
   // Save
   const saved = await saveWorld(world, today, recentWorlds, weather);
-  console.log('World saved', { date: saved.date, title: saved.title });
+  console.log('World saved', { date: saved.date, title: saved.title, cycle: saved.cycle });
 
   return {
     statusCode: 200,
@@ -323,6 +327,7 @@ export const handler = async (event) => {
       date: saved.date,
       title: saved.title,
       mood: saved.mood,
+      cycle: saved.cycle,
     }),
   };
 };

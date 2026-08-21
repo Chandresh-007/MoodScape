@@ -1,101 +1,104 @@
-# 🌙 Moodscape — Autonomous Creative Agent
+# Weekend Creative Agent Challenge: MoodScape 🌙
 
-> **An always-on autonomous creative agent built with Amazon Bedrock & Amazon Nova Lite for the AWS Builder Center "Set Your Creative App Free" Challenge.**
+**#agents**
 
-[![Live Web App](https://img.shields.io/badge/AWS%20Amplify-Live%20App-purple?style=for-the-badge&logo=aws-amplify)](https://main.d1r22lrw3eimqp.amplifyapp.com)
-[![Amazon Bedrock](https://img.shields.io/badge/Amazon%20Bedrock-Nova%20Lite%20v1%3A0-blue?style=for-the-badge&logo=amazonaws)](https://aws.amazon.com/bedrock/)
-[![AWS Lambda](https://img.shields.io/badge/AWS%20Lambda-Node.js%2020.x-orange?style=for-the-badge&logo=aws-lambda)](https://aws.amazon.com/lambda/)
-[![Amazon S3](https://img.shields.io/badge/Amazon%20S3-Prefix--Restricted-green?style=for-the-badge&logo=amazon-s3)](https://aws.amazon.com/s3/)
+> An always-on autonomous creative agent that writes imaginative micro-worlds every 6 hours — no buttons, no prompts, no human in the loop. Just pure machine imagination running on AWS.
 
----
-
-## 🌐 Live Production URL
-
-### 👉 **[https://main.d1r22lrw3eimqp.amplifyapp.com](https://main.d1r22lrw3eimqp.amplifyapp.com)**
+[![Live App](https://img.shields.io/badge/🌐_Live_App-Amplify-purple?style=for-the-badge)](https://main.d1r22lrw3eimqp.amplifyapp.com)
+[![Bedrock](https://img.shields.io/badge/Amazon_Bedrock-Nova_Lite-blue?style=for-the-badge)](https://aws.amazon.com/bedrock/)
+[![Lambda](https://img.shields.io/badge/AWS_Lambda-Node.js_20.x-orange?style=for-the-badge)](https://aws.amazon.com/lambda/)
 
 ---
 
-## 🌟 Core Concept
+## 🎯 Vision & What It Does
 
-Moodscape is **not a manual chatbot** and contains **no "Generate" button**.
+Most AI apps wait for you to click "Generate." MoodScape doesn't.
 
-Every morning at dawn (`07:00 IST` / `01:30 UTC`), an **Amazon EventBridge Scheduler** autonomously triggers an **AWS Lambda** agent. The agent:
-1. **Reads Style Memory:** Inspects recently generated worlds from **Amazon S3** (`archive/index.json`) to enforce anti-repetition.
-2. **Gathers Context:** Obtains local weather and seasonal atmospheric readings.
-3. **Pivots Creatively:** Prompts **Amazon Bedrock (Amazon Nova Lite)** to synthesize a brand-new imaginative world with rich sensory prose, a poetic reflection, and an emotional intensity score.
-4. **Persists Output:** Stores the output directly into Amazon S3.
-5. **Zero-Click Delivery:** When the user opens the website later, today's world is already created, loaded, and waiting.
+**The problem:** Creative AI tools are reactive — they only work when a human asks them to. That's not autonomy. That's a fancy text box.
+
+**The solution:** MoodScape is a fully autonomous creative agent that wakes up **4 times a day** (every 6 hours), writes a brand-new imaginative "world" — complete with a vivid micro-story, poetic quote, emotional energy score, and atmospheric mood — then goes back to sleep. When you open the website, today's world is already there, waiting.
+
+**What makes it actually autonomous:**
+- 🧠 **Style Memory** — The agent reads its own past creations from S3 and deliberately avoids repeating themes, moods, and settings. It pivots creatively on its own.
+- 🌤️ **Environmental Awareness** — It pulls real-time weather data and seasonal context to influence its creative output. A foggy morning produces different art than a blazing afternoon.
+- 🔄 **Zero Human Intervention** — From EventBridge trigger to S3 storage, the entire pipeline runs without a single human click. Ever.
+- 🎨 **10 Dynamic Mood Themes** — The frontend transforms its entire visual identity (colors, lighting, ambient orbs) based on the AI-generated mood.
 
 ---
 
-## 🏗️ Architecture
+## 🔧 How I Built It
+
+**The build was a 48-hour sprint.** Here's the journey:
+
+**Day 1 — Architecture & Lambda Agent**
+Started with the core question: *What's the minimum set of AWS services that can run a truly autonomous agent?* Landed on just 4: EventBridge, Lambda, Bedrock, and S3. No API Gateway, no DynamoDB, no Cognito. The Lambda function became the brain — it reads its own history, builds a structured prompt with anti-repetition constraints, calls Bedrock Nova Lite, validates the JSON response, and stores everything in S3.
+
+**Day 2 — Frontend & Polish**
+Built a React + TypeScript + Vite frontend with Tailwind CSS. The big design decision was making the UI *feel alive* without any user interaction — ambient background orbs, mood-reactive color palettes, and a live countdown to the next autonomous run. Added an AWS Architecture Inspector modal so judges can see the actual cloud infrastructure, raw S3 payloads, and simulated CloudWatch logs right in the browser.
+
+**Key Decisions:**
+- **Nova Lite over Claude/Titan** — Cheapest Bedrock model with surprisingly good creative writing. Kept prompts compact (~512 tokens) to minimize cost across 4 daily runs.
+- **S3 as the only data store** — No database needed. Each world is a JSON file keyed by time slot. The archive index is just another JSON file. Simple, cheap, effective.
+- **Time-slot keying** — S3 keys use `worlds/YYYY-MM-DDThh.json` format so each 6-hour cycle produces a unique artifact without collisions.
+
+**Challenges:**
+- Getting Nova Lite to consistently return valid JSON required careful prompt engineering and a retry mechanism with exponential backoff.
+- Balancing creative variety against the style memory — too aggressive and the agent ignores context, too conservative and worlds start feeling templated.
+
+---
+
+## ☁️ AWS Services & Architecture
 
 ```
-Amazon EventBridge (cron: 30 1 * * ? *)
-          │
-          ▼ [Scheduled Event (detail-type: Scheduled Event, source: aws.events)]
-AWS Lambda (moodscape-agent, Node.js 20.x, 256MB)
-          │
-          ├──> 1. Reads S3 archive (archive/index.json) for Style Memory
-          ├──> 2. Gathers local weather context (wttr.in)
-          │
-          ▼ [Structured prompt with anti-repetition constraint]
-Amazon Bedrock (amazon.nova-lite-v1:0 in us-east-1)
-          │
-          ▼ [Structured creative world JSON]
-AWS Lambda (Validation & Clamping)
-          │
-          ├──> Stores to S3: worlds/YYYY-MM-DD.json
-          └──> Updates S3: archive/index.json
-          │
-          ▼
-AWS Amplify Frontend (React + Vite + TypeScript + Tailwind CSS)
+Amazon EventBridge ─── cron(0 */6 * * ? *) ── 4×/day
+        │
+        ▼
+AWS Lambda (Node.js 20.x, 256MB, ~2.2s avg)
+        │
+        ├── Reads S3: archive/index.json (Style Memory)
+        ├── Fetches weather context (wttr.in)
+        │
+        ▼
+Amazon Bedrock (Nova Lite v1:0, 512 max tokens)
+        │
+        ▼
+Amazon S3 (worlds/*.json + archive/index.json)
+        │
+        ▼
+AWS Amplify (React SPA, global CDN)
 ```
 
----
+| Service | Role | Cost Impact |
+|---------|------|-------------|
+| **Amazon EventBridge** | Cron trigger every 6 hours | Free tier |
+| **AWS Lambda** | Agent runtime — memory, reasoning, storage orchestration | Free tier (4 invocations/day × ~2.2s) |
+| **Amazon Bedrock (Nova Lite)** | Creative text generation with structured JSON output | ~512 tokens × 4 runs/day |
+| **Amazon S3** | Persistent storage for worlds + archive (~4.5 KB total) | Free tier |
+| **AWS Amplify** | Static hosting with SPA routing + global CDN | Free tier |
 
-## 🛡️ Minimum AWS Services & Free Tier Hard Rule
-
-- **Amazon S3:** ~4.5 KB total footprint; public ACLs blocked; read access strictly restricted to `worlds/*` and `archive/*` prefixes.
-- **AWS Lambda:** 1 scheduled execution/day (~2.5s duration); 256MB memory.
-- **Amazon EventBridge:** 1 recurring cron rule.
-- **Amazon Bedrock (Nova Lite):** Token-efficient generation (~1K tokens/day).
-- **AWS Amplify:** Global CDN hosting with SPA rewrite rules.
-- **0 Unnecessary Services:** No DynamoDB, API Gateway, Cognito, RDS, ECS, OpenSearch, or Step Functions.
-
----
-
-## 🎨 Standout Features
-
-- **Dynamic Atmosphere & Mood Lighting:** 10 responsive theme palettes (`Whimsical`, `Mysterious`, `Melancholic`, `Serene`, `Nostalgic`, `Eerie`, `Hopeful`, `Dreamy`, `Bittersweet`, `Contemplative`) that transform lighting, glowing orbs, and borders.
-- **In-Browser Generative Soundscape:** Web Audio API synthesizer generating calming drones and pentatonic wind chimes tuned to the active mood.
-- **AI Storyteller Narrator:** Browser Web Speech API voice reader with animated speech waves.
-- **AWS Cloud Inspector:** Interactive in-app modal showcasing the 5-node cloud diagram, next-dawn countdown timer, raw S3 JSON payload, and CloudWatch logs trace.
-- **Style Memory Visualizer:** Visual flow showing how the agent pivoted from previous motifs.
-- **Fullscreen Immersion Mode:** Distraction-free cinematic reading experience.
+**Total additional services: 0.** No DynamoDB, no API Gateway, no Cognito, no Step Functions, no ECS.
 
 ---
 
-## 🚀 Local Development
+## 📚 What I Learned
 
-```bash
-# 1. Clone repository
-git clone https://github.com/YOUR_USERNAME/moodscape.git
-cd moodscape
+1. **Autonomy ≠ Complexity.** You can build a genuinely autonomous agent with just 4 AWS services. The hard part isn't the infrastructure — it's designing the agent's decision-making loop (style memory, anti-repetition, environmental context) so it produces meaningfully different output each cycle.
 
-# 2. Install dependencies
-npm install
+2. **S3 is an underrated agent memory store.** For simple agents that don't need queries or transactions, JSON files in S3 are faster to build, cheaper to run, and easier to debug than any database.
 
-# 3. Configure environment
-cp .env.example .env
-# Set VITE_S3_BASE_URL=https://moodscape-worlds-135100771834.s3.us-east-1.amazonaws.com
+3. **Prompt compactness matters at scale.** When your agent runs 4×/day instead of once, every token counts. Cutting the prompt from ~1K to ~512 tokens while maintaining creative quality was a real exercise in prompt engineering discipline.
 
-# 4. Start local development server
-npm run dev
-```
+4. **The frontend IS the proof.** An autonomous agent without a visible trail of evidence is just a cron job. The live countdown, style memory graph, and raw S3 payload inspector make the autonomy tangible and inspectable.
 
 ---
 
-## 📄 License
+## 🔗 Links
 
-MIT
+| | |
+|---|---|
+| 🌐 **Live App** | [https://main.d1r22lrw3eimqp.amplifyapp.com](https://main.d1r22lrw3eimqp.amplifyapp.com) |
+| 📦 **Repository** | [https://github.com/Chandresh-007/MoodScape](https://github.com/Chandresh-007/MoodScape) |
+
+---
+
+*Built for the [AWS Builder Center "Set Your Creative App Free" Weekend Challenge](https://community.aws/builder-center).*

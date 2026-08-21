@@ -11,6 +11,8 @@ export interface MoodWorld {
   generatedAt?: string;
   weatherContext?: string;
   agentReason?: string;
+  cycle?: number;
+  scheduleInterval?: string;
 }
 
 export interface MoodscapeData {

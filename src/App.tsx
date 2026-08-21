@@ -78,10 +78,10 @@ export default function App() {
               <span>AWS Cloud Inspector</span>
             </button>
 
-            {/* Autonomous daily schedule indicator */}
+            {/* Autonomous schedule indicator */}
             <div className="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-[11px] font-mono text-white/50 bg-white/[0.02] border border-white/[0.05]">
               <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-              <span>Daily at 07:00 IST</span>
+              <span>Every 6 Hours</span>
             </div>
 
             <button
@@ -151,6 +151,8 @@ export default function App() {
                     agentReason={data.today.agentReason}
                     weatherContext={data.today.weatherContext}
                     mood={activeMood}
+                    cycle={data.today.cycle}
+                    scheduleInterval={data.today.scheduleInterval}
                   />
                 </div>
 
@@ -187,7 +189,7 @@ export default function App() {
                 </div>
                 <h3 className="font-serif text-2xl text-white/90">Awaiting The Dawn</h3>
                 <p className="text-white/40 text-xs sm:text-sm leading-relaxed font-light">
-                  Today's world is being shaped. The autonomous agent runs at dawn (07:00 IST).
+                  Today's world is being shaped. The autonomous agent runs every 6 hours.
                 </p>
                 <div className="flex items-center justify-center gap-2 text-[11px] font-mono text-white/30 pt-2">
                   <Calendar className="w-3.5 h-3.5" />

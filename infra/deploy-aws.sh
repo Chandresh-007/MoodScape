@@ -7,7 +7,7 @@
 #   1. S3 bucket (prefix-restricted read for generated worlds only)
 #   2. IAM role for Lambda
 #   3. Lambda function
-#   4. EventBridge Scheduler rule (daily trigger at 01:30 UTC / 07:00 IST)
+#   4. EventBridge Scheduler rule (every 6 hours — 4 runs/day)
 #
 # Prerequisites:
 #   - AWS CLI configured with appropriate credentials
@@ -26,7 +26,7 @@ ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
 BUCKET_NAME="moodscape-worlds-${ACCOUNT_ID}"
 LAMBDA_NAME="moodscape-agent"
 ROLE_NAME="moodscape-lambda-role"
-SCHEDULER_NAME="moodscape-daily-trigger"
+SCHEDULER_NAME="moodscape-6h-trigger"
 MODEL_ID="amazon.nova-lite-v1:0"
 
 echo "═══════════════════════════════════════════════════════════"
@@ -37,7 +37,7 @@ echo "  Account:    ${ACCOUNT_ID}"
 echo "  Bucket:     ${BUCKET_NAME}"
 echo "  Lambda:     ${LAMBDA_NAME}"
 echo "  Model:      ${MODEL_ID}"
-echo "  Schedule:   cron(30 1 * * ? *) = 07:00 IST daily"
+echo "  Schedule:   cron(0 */6 * * ? *) = every 6 hours (4x/day)"
 echo "═══════════════════════════════════════════════════════════"
 echo ""
 
@@ -196,14 +196,14 @@ echo "  ✓ Lambda deployed: ${LAMBDA_ARN}"
 echo ""
 
 # ─── Step 4: EventBridge Scheduler ──────────────────────────
-echo "→ Creating EventBridge schedule..."
+echo "→ Creating EventBridge schedule (every 6 hours)..."
 
-# Daily at 01:30 UTC = 07:00 IST
+# Every 6 hours: 00:00, 06:00, 12:00, 18:00 UTC
 aws events put-rule \
   --name "${SCHEDULER_NAME}" \
-  --schedule-expression "cron(30 1 * * ? *)" \
+  --schedule-expression "cron(0 */6 * * ? *)" \
   --state ENABLED \
-  --description "Daily trigger for Moodscape autonomous world generation (07:00 IST / 01:30 UTC)" \
+  --description "Every-6-hour trigger for Moodscape autonomous world generation (4x/day at 00:00, 06:00, 12:00, 18:00 UTC)" \
   --region "${REGION}" \
   --no-cli-pager
 
@@ -224,7 +224,7 @@ aws events put-targets \
   --region "${REGION}" \
   --no-cli-pager
 
-echo "  ✓ EventBridge schedule created: cron(30 1 * * ? *) = 07:00 IST daily."
+echo "  ✓ EventBridge schedule created: cron(0 */6 * * ? *) = every 6 hours (4x/day)."
 echo ""
 
 # ─── Step 5: Deployment Verification (single manual test) ───
@@ -288,7 +288,7 @@ echo "  Resources created:"
 echo "    S3 Bucket:       ${BUCKET_NAME}"
 echo "    Lambda:          ${LAMBDA_NAME}"
 echo "    IAM Role:        ${ROLE_NAME}"
-echo "    EventBridge:     ${SCHEDULER_NAME} (07:00 IST / 01:30 UTC daily)"
+echo "    EventBridge:     ${SCHEDULER_NAME} (every 6 hours — 00:00, 06:00, 12:00, 18:00 UTC)"
 echo "    Bedrock Model:   ${MODEL_ID}"
 echo ""
 echo "  S3 security:"
@@ -296,3 +296,8 @@ echo "    Public ACLs:     BLOCKED"
 echo "    Public read:     RESTRICTED to worlds/* and archive/* prefixes only"
 echo ""
 echo "═══════════════════════════════════════════════════════════"
+echo ""
+echo "  NOTE: If the old 'moodscape-daily-trigger' rule exists, you can remove it:"
+echo "    aws events remove-targets --rule moodscape-daily-trigger --ids MoodscapeAgent --region ${REGION}"
+echo "    aws events delete-rule --name moodscape-daily-trigger --region ${REGION}"
+echo ""
