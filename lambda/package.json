@@ -1,0 +1,6 @@
+{
+  "name": "moodscape-lambda",
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Moodscape autonomous creative agent — generates one imaginative world daily via Amazon Bedrock Nova"
+}
